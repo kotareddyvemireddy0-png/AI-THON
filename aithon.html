@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Student Finance Manager (Beginner)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; max-width:900px; margin:20px auto; padding:10px; }
+    h1 { text-align:center; }
+    form { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    input, select, button { padding:8px; font-size:14px; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; }
+    th, td { border:1px solid #ddd; padding:8px; text-align:left; }
+    th { background:#f2f2f2; }
+    .summary { margin-top:12px; display:flex; gap:12px; flex-wrap:wrap; }
+    .box { padding:10px; border-radius:6px; background:#fafafa; border:1px solid #eee; min-width:180px; }
+    .alert { color: #b71c1c; font-weight:700; }
+    .ok { color: #2e7d32; font-weight:700; }
+    @media (max-width:480px) { form { flex-direction:column; } }
+    body{
+        background-color: antiquewhite;
+    }
+    h1{
+      background-color: aqua;
+    }
+    
+    
+  </style>
+</head>
+<body>
+  <h1>Student Finance Manager</h1>
+
+  <!-- Add Expense Form -->
+  <form id="expenseForm" onsubmit="return addExpense(event);">
+    <select id="category" required>
+      <option value="">Category</option>
+      <option>Food</option>
+      <option>Transport</option>
+      <option>Books</option>
+      <option>Entertainment</option>
+      <option>Other</option>
+    </select>
+
+    <input id="amount" type="number" step="0.01" placeholder="Amount" required />
+    <input id="date" type="date" />
+    <button type="submit">Add Expense</button>
+  </form>
+
+  <!-- Budget controls -->
+  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+    <input id="budgetInput" type="number" step="0.01" placeholder="Set monthly budget" />
+    <button onclick="setBudget()">Set Budget</button>
+    <button onclick="clearAll()">Clear All Data</button>
+  </div>
+
+  <!-- Summary boxes -->
+  <div class="summary">
+    <div class="box">
+      <div>Total Spent</div>
+      <div id="totalSpent">₹0.00</div>
+    </div>
+    <div class="box">
+      <div>Budget Status</div>
+      <div id="budgetStatus" class="ok">No budget set</div>
+    </div>
+    <div class="box">
+      <div>Prediction (next month)</div>
+      <div id="prediction">N/A</div>
+    </div>
+  </div>
+
+  <!-- Expenses table -->
+  <h3>Expenses</h3>
+  <table id="expensesTable">
+    <thead>
+      <tr><th>#</th><th>Category</th><th>Amount</th><th>Date</th><th>Action</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    // Simple in-memory storage (persists only while page is open).
+    // For persistence across reloads, you can use localStorage (optional).
+    let expenses = [];
+    let budget = null; // monthly budget amount (number) or null
+
+    // Utility: format currency (INR symbol used; change as needed)
+    function money(n) {
+      return "₹" + Number(n).toFixed(2);
+    }
+
+    function addExpense(event) {
+      event.preventDefault();
+      const cat = document.getElementById("category").value;
+      const amt = parseFloat(document.getElementById("amount").value || 0);
+      const dtInput = document.getElementById("date").value;
+      const date = dtInput ? dtInput : new Date().toISOString().slice(0,10);
+
+      if (!cat || isNaN(amt) || amt <= 0) {
+        alert("Please enter valid category and positive amount.");
+        return false;
+      }
+
+      expenses.push({ id: Date.now(), category: cat, amount: amt, date });
+      document.getElementById("expenseForm").reset();
+      updateUI();
+      return false;
+    }
+
+    function updateUI() {
+      // Table
+      const tbody = document.querySelector("#expensesTable tbody");
+      tbody.innerHTML = "";
+      expenses.forEach((e, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${i+1}</td>
+          <td>${e.category}</td>
+          <td>${money(e.amount)}</td>
+          <td>${e.date}</td>
+          <td><button onclick="removeExpense(${e.id})">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Total
+      const total = expenses.reduce((s, x) => s + x.amount, 0);
+      document.getElementById("totalSpent").textContent = money(total);
+
+      // Budget status
+      const statusEl = document.getElementById("budgetStatus");
+      if (budget === null) {
+        statusEl.textContent = "No budget set";
+        statusEl.className = "";
+      } else if (total > budget) {
+        statusEl.textContent = Over budget! Spent ${money(total)} / Limit ${money(budget)};
+        statusEl.className = "alert";
+      } else {
+        statusEl.textContent = Within budget. Spent ${money(total)} / Limit ${money(budget)};
+        statusEl.className = "ok";
+      }
+
+      // Prediction: average of monthly totals
+      document.getElementById("prediction").textContent = predictNextMonth();
+    }
+
+    function removeExpense(id) {
+      expenses = expenses.filter(e => e.id !== id);
+      updateUI();
+    }
+
+    function setBudget() {
+      const b = parseFloat(document.getElementById("budgetInput").value || "");
+      if (isNaN(b) || b <= 0) {
+        alert("Enter a positive budget amount.");
+        return;
+      }
+      budget = b;
+      updateUI();
+    }
+
+    function clearAll() {
+      if (!confirm("Clear all expenses and budget?")) return;
+      expenses = [];
+      budget = null;
+      document.getElementById("budgetInput").value = "";
+      updateUI();
+    }
+
+    // Simple prediction: compute total per month (YYYY-MM) and return average monthly total
+    function predictNextMonth() {
+      if (expenses.length === 0) return "N/A (no data)";
+
+      const monthly = {}; // { "2025-09": 1200, ... }
+      expenses.forEach(e => {
+        const m = e.date.slice(0,7); // YYYY-MM
+        monthly[m] = (monthly[m] || 0) + Number(e.amount);
+      });
+
+      const totals = Object.values(monthly);
+      if (totals.length === 0) return "N/A";
+      const avg = totals.reduce((s,x) => s+x, 0) / totals.length;
+      return money(avg) + " (avg of " + totals.length + " month(s))";
+    }
+
+    // Load and show initially
+    updateUI();
+
+    // OPTIONAL: persist to localStorage so data remains after reload:
+    // Uncomment these lines to enable simple persistence.
+    /*
+    // Save
+    function saveToLocal() {
+      localStorage.setItem("sfm_expenses", JSON.stringify(expenses));
+      localStorage.setItem("sfm_budget", budget === null ? "" : String(budget));
+    }
+
+    // Load
+    function loadFromLocal() {
+      const e = localStorage.getItem("sfm_expenses");
+      const b = localStorage.getItem("sfm_budget");
+      if (e) expenses = JSON.parse(e);
+      if (b) budget = parseFloat(b);
+      updateUI();
+    }
+
+    // Call load on start and save after every change (add/remove/set budget)
+    loadFromLocal();
+    // And call saveToLocal() inside functions where state changes (addExpense, removeExpense, setBudget, clearAll)
+    */
+  </script>
+</body>
+</html>
